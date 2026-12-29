@@ -51,7 +51,13 @@ Dans Supabase Studio :
    Content-Type: application/json
    ```
 
+   Ce header est **obligatoire** : la fonction répond `401` sans la clé `service_role`
+   exacte (celle de la variable `SUPABASE_SERVICE_ROLE_KEY` de la fonction).
+
 À chaque INSERT, la fonction reçoit `{ type: 'INSERT', table: 'reservations', record: {...} }` et envoie le message WhatsApp.
+
+Le message passe par un service tiers : il ne contient **aucune donnée personnelle** du
+client (service, date, estimation et lien vers l'admin uniquement).
 
 ## confirm-deposit
 
