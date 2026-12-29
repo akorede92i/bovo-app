@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Figé : ubuntu-latest est passé à 26.04, non supporté par Playwright 1.60.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
