@@ -15,57 +15,16 @@
  *      table=reservations, events=INSERT, type=HTTP Request,
  *      URL=https://<project>.supabase.co/functions/v1/notify-whatsapp,
  *      Headers : Authorization: Bearer <SERVICE_ROLE_KEY>
+ *
+ * AUTORISATION : ce header est EXIGÉ et vérifié dans le code (401 sinon).
  */
 // @ts-ignore - deno runtime
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-
-interface ReservationRecord {
-  id: string;
-  service_type: 'menage' | 'airbnb' | 'demenagement' | 'chef';
-  guest_name: string | null;
-  guest_phone: string | null;
-  guest_email: string | null;
-  estimated_total_xof: number | null;
-  scheduled_at: string | null;
-  status: string;
-  deposit_status: string;
-  payload: Record<string, unknown>;
-  created_at: string;
-}
+import { isServiceRoleAuthorized } from '../send-push/lib.ts';
+import { formatMessage, type ReservationRecord } from './lib.ts';
 
 // @ts-ignore Deno global
 const env = (key: string) => (typeof Deno !== 'undefined' ? Deno.env.get(key) : undefined);
-
-const SERVICE_LABELS: Record<string, string> = {
-  menage: 'Ménage',
-  airbnb: 'Airbnb (host)',
-  demenagement: 'Déménagement',
-  chef: 'Chef à domicile',
-};
-
-function fcfa(n: number | null): string {
-  if (!n) return '—';
-  return new Intl.NumberFormat('fr-FR').format(n) + ' FCFA';
-}
-
-function formatMessage(rec: ReservationRecord): string {
-  const label = SERVICE_LABELS[rec.service_type] ?? rec.service_type;
-  const lines = [
-    `🔔 *Nouvelle réservation Bovo — ${label}*`,
-    '',
-    `Client : ${rec.guest_name ?? '—'}`,
-    `Tél : ${rec.guest_phone ?? '—'}`,
-    rec.guest_email ? `Email : ${rec.guest_email}` : '',
-    rec.scheduled_at ? `Prévu le : ${new Date(rec.scheduled_at).toLocaleString('fr-FR')}` : '',
-    rec.estimated_total_xof ? `Estimation : ${fcfa(rec.estimated_total_xof)}` : '',
-    rec.deposit_status === 'paid' ? `✅ Acompte payé via Kkiapay` : '',
-    rec.deposit_status === 'pending' ? `⏳ Acompte demandé (non payé)` : '',
-    '',
-    `ID résa : ${rec.id}`,
-    `📱 Voir : https://app.bovo.bj/admin/reservations/${rec.id}`,
-  ];
-  return lines.filter(Boolean).join('\n');
-}
 
 async function sendCallMeBot(message: string): Promise<boolean> {
   const phone = env('ADMIN_WHATSAPP');
@@ -103,6 +62,12 @@ async function sendTwilio(message: string): Promise<boolean> {
 serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('Method not allowed', { status: 405 });
+  }
+
+  // Réservé au webhook DB : sans ce contrôle, n'importe qui pourrait envoyer de
+  // fausses réservations sur le WhatsApp de l'admin (déploiement --no-verify-jwt).
+  if (!isServiceRoleAuthorized(req.headers.get('Authorization'), env('SUPABASE_SERVICE_ROLE_KEY'))) {
+    return new Response('Unauthorized', { status: 401 });
   }
 
   let payload: any;
